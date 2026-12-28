@@ -73,13 +73,13 @@
 
 ### Prerequisites
 
-- **Node.js** ≥ 20
+- **Node.js** ≥ 22.13 (required by `pdfjs-dist` 6 and Electron Forge 8)
 - **npm** (or your preferred package manager)
 
 ### Install dependencies
 
 ```bash
-git clone https://github.com/your-org/signaturizer.git
+git clone https://github.com/aitorch/signaturizer.git
 cd signaturizer
 npm install
 ```
@@ -100,7 +100,7 @@ OCR support requires **Tesseract** and **Poppler** on your system. The app works
 ### Run in development
 
 ```bash
-npm run dev
+npm start
 ```
 
 This launches Electron with Vite hot-reload for the Svelte renderer.
@@ -113,13 +113,13 @@ This launches Electron with Vite hot-reload for the Svelte renderer.
 
 | Tool      | Version  | Notes                                    |
 |-----------|----------|------------------------------------------|
-| Node.js   | ≥ 20     | Use [mise](https://mise.jdx.dev/) or nvm |
+| Node.js   | ≥ 22.13  | Use [mise](https://mise.jdx.dev/) or nvm |
 | npm       | latest   | Bundled with Node                        |
 
 ### Clone & install
 
 ```bash
-git clone https://github.com/your-org/signaturizer.git
+git clone https://github.com/aitorch/signaturizer.git
 cd signaturizer
 npm install
 ```
@@ -127,21 +127,18 @@ npm install
 ### Start the dev server
 
 ```bash
-npm run dev
+npm start
 ```
 
 Vite serves the renderer with hot-module replacement. Electron's main process restarts automatically on changes to `src/main/`.
 
 ### Wayland notes (Linux)
 
-On **Wayland** compositors (GNOME, Hyprland, Sway, KDE Plasma 6), Electron may need hints to use the correct display backend. If you experience blank windows, camera issues, or permission prompts:
+On Linux the app already passes `--ozone-platform-hint=auto`, so Electron picks Wayland when available. If you need to force a specific backend or the camera misbehaves:
 
 ```bash
-# Force Wayland (Electron ≥ 28 supports --ozone-platform-hint=auto)
-npm run dev -- --ozone-platform-hint=auto
-
-# Or explicitly:
-npm run dev -- --ozone-platform=wayland
+# Force Wayland explicitly:
+npm start -- --ozone-platform=wayland
 
 # If the camera doesn't work under Wayland, PipeWire is required:
 # Ensure your distro has xdg-desktop-portal and pipewire installed.
@@ -168,11 +165,13 @@ npm test
 npm run test:watch
 ```
 
-### Run with coverage
+### End-to-end smoke test
 
 ```bash
-npm run test:coverage
+npm run test:e2e
 ```
+
+Packages the app and launches the real Electron binary with Playwright, asserting the preload bridge and local API come up (see "Testing what ships" below).
 
 ---
 
@@ -184,23 +183,17 @@ npm run test:coverage
 npm run build
 ```
 
-This produces distributables in `dist/` or `release/` depending on configuration.
+Runs `electron-forge make` and produces a distributable `.zip` under `out/make/`.
 
 ### Linux `.deb`
 
 ```bash
-npm run build:linux
+npm run build:deb
 ```
 
-Produces a `.deb` installer (and optionally `.AppImage` / `.rpm` depending on config).
+Produces a `.deb` installer via `@electron-forge/maker-deb`.
 
-### Portable `.zip`
-
-```bash
-npm run build:zip
-```
-
-Produces an unpacked, portable directory you can zip and run anywhere without installation.
+> Both targets are defined in `forge.config.js`.
 
 > **macOS / Windows:** Cross-compilation from Linux is generally not supported for native modules. Build on the target platform for best results.
 
@@ -805,31 +798,32 @@ A visual signature (an image of your handwritten signature on a document) provid
 ```
 signaturizer/
 ├── src/
-│   ├── main/                  # Electron main process
-│   │   ├── index.ts           # App lifecycle, window management
-│   │   ├── ipc.ts             # IPC handlers (renderer ↔ main)
-│   │   └── api.ts             # Local HTTP API server (127.0.0.1:17398)
+│   ├── main/
+│   │   ├── main.js          # App lifecycle, window, IPC handlers, local HTTP API
+│   │   └── preload.js       # Context-isolated bridge exposed as window.electronAPI
 │   │
-│   ├── renderer/              # Svelte 5 + Tailwind CSS UI
-│   │   ├── App.svelte         # Root component
+│   ├── renderer/            # Svelte 5 + Tailwind CSS UI
+│   │   ├── App.svelte       # Root component
 │   │   └── components/
-│   │       ├── Toolbar.svelte            # Top toolbar (open, save, undo, colors)
-│   │       ├── PdfViewer.svelte          # PDF rendering canvas + placement overlay
+│   │       ├── Toolbar.svelte            # Top toolbar (open, save, sign, pages, zoom)
+│   │       ├── PdfViewer.svelte          # PDF rendering canvas + page/zoom controls
 │   │       ├── CameraModal.svelte        # Webcam capture modal
 │   │       ├── SignatureDropdown.svelte  # Library dropdown (select, rename, delete)
-│   │       └── SignaturePlacement.svelte # Draggable/resizable placement widget
+│   │       └── SignaturePlacement.svelte # Draggable/resizable placement overlay
 │   │
-│   └── lib/                   # Shared business logic
-│       ├── pdf-exporter.ts    # pdf-lib integration, stamp embedding
-│       ├── image-processor.ts # Adaptive local-contrast cleanup, cropping
-│       ├── pdf-viewer.ts      # pdf.js wrapper, page rendering
-│       └── signature-store.ts # Signature persistence, library management
+│   └── lib/                 # Shared business logic
+│       ├── pdf-exporter.js      # pdf-lib integration, stamp embedding
+│       ├── image-processor.js   # Adaptive local-contrast cleanup, cropping, tinting
+│       ├── pdf-viewer.js        # pdf.js wrapper, page rendering
+│       └── signature-store.js   # Signature persistence, library management
 │
-├── test/                      # Vitest test suites
-├── package.json
-├── vite.config.ts
+├── tests/e2e/               # Playwright Electron scripts (smoke test, screenshots)
+├── .github/workflows/       # CI, release-please, release builds
+├── forge.config.js          # Electron Forge (Vite plugin, makers)
+├── vite.*.config.mjs        # Vite configs for main / preload / renderer
+├── vitest.config.js
 ├── tailwind.config.js
-└── electron-builder.yml
+└── package.json
 ```
 
 ---
@@ -847,13 +841,7 @@ Contributions are welcome! Please read the **[Contributing Guide](CONTRIBUTING.m
 
 ## 🗺️ Roadmap
 
-See the **[Roadmap](ROADMAP.md)** for planned features, including:
-
-- Multi-page batch signing
-- Template presets for common document types
-- Dark mode
-- Additional languages for OCR
-- Optional cryptographic signature support
+See the **[Roadmap](ROADMAP.md)** for the full plan. The next release is themed **Signature management & reliability**: library hardening (atomic writes, backups, recovery), rename and favorites, library export/import, real undo/redo, drag & drop, a hardened local API and an end-to-end smoke test in CI.
 
 ---
 
