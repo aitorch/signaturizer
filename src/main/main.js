@@ -793,7 +793,7 @@ function createWindow() {
     title: 'Signaturizer',
     icon: path.join(__dirname, '../..', 'build', 'icons', 'icon.png'),
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
