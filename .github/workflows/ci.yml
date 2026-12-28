@@ -24,3 +24,30 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+  # Launches the packaged app with Playwright and asserts the preload bridge,
+  # the renderer shell and the local API — the class of regression (e.g. a
+  # renamed preload bundle) that unit tests cannot see.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Electron runtime libraries
+        run: npx playwright install-deps chromium
+
+      - name: Package app
+        run: npx electron-forge package
+
+      - name: Run end-to-end smoke test
+        run: xvfb-run -a node tests/e2e/smoke.cjs
