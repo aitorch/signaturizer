@@ -317,6 +317,8 @@ curl -X POST http://127.0.0.1:17398/export \
 
 Signaturizer runs a local HTTP server on `http://127.0.0.1:17398`. It binds to **localhost only** — no external access.
 
+The API is for **local tools and agents** (curl, scripts, editors). Requests that come from a web page are refused: anything carrying a browser `Origin` header, or a `Host` other than the loopback address and port, receives `403`. There is no CORS.
+
 All endpoints accept and return JSON unless otherwise noted.
 
 ### Coordinate System
