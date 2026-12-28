@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDFDocument } from 'pdf-lib';
 import { exportSignedPdf } from '../lib/pdf-exporter.js';
+import { isAllowedApiRequest } from '../lib/api-security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,6 +48,10 @@ function log(tag, msg, ...args) {
 //   POST /sign              → { inputPath?, outputPath, placements } — one-shot export
 //
 // Runs on localhost:17398 by default (SIGNATURIZER_API_PORT env var to override).
+//
+// Access policy (src/lib/api-security.js): the API is for local tools and agents
+// only. Requests carrying a browser `Origin` header, or a `Host` that is not the
+// loopback address/port of this server, are refused with 403. There is no CORS.
 
 let apiServer = null;
 let mainWindowRef = null;
@@ -67,14 +72,13 @@ function startApiServer() {
   apiServer = http.createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
 
-    // CORS for localhost
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      res.end();
+    // No CORS. Refuse anything that looks like a web page (Origin header) or a
+    // DNS-rebinding attempt (Host != this loopback address/port) before routing.
+    const policy = isAllowedApiRequest(req.headers, port);
+    if (!policy.ok) {
+      log('API', `Refused ${req.method} ${req.url}: ${policy.reason}`);
+      res.writeHead(403);
+      res.end(JSON.stringify({ error: policy.reason }));
       return;
     }
 
